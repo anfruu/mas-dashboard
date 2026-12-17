@@ -26,6 +26,7 @@ REF_SHEET = "Associate_Reference"
 # The Q1 file carries no call dates. This year is used only to build
 # readable month labels ("Jan 2026") for the Q1 months in the period list.
 Q1_YEAR = 2026
+Q1_FCR_RATE = 85.5  # Fixed All Teams rate for Q1 2026, in percentage points.
 
 # =========================================
 # LPL PALETTE
@@ -499,9 +500,9 @@ def _status_line() -> str:
     return line
 
 note_box(
-    "Q1 covers January through March scored call records. Those records are score-only and "
-    "carry no call dates, so First Call Resolution Rate and Call Failed Rate begin at "
-    "April 1, 2026 and are never reported for Q1. " + _status_line()
+    "Q1 call records contain scores only and carry no call dates. The fixed Q1 First Call "
+    "Resolution Rate is shown for the full quarter in All Teams only. Call Failed Rate "
+    "begins April 1, 2026. " + _status_line()
 )
 
 # =========================================
@@ -558,7 +559,7 @@ def build_quarters() -> pd.DataFrame:
             "Quarter": "Q1", "Sort": f"{Q1_YEAR}Q1", "Status": "Score only",
             "Calls": int(len(q1_scope)),
             "Quality": view_avg(q1_scope, "Score"),
-            "Resolution": None, "Failed": None,
+            "Resolution": Q1_FCR_RATE if view_by == "All Teams" else None, "Failed": None,
         })
 
     if not call_scope.empty:
@@ -650,7 +651,7 @@ with tab_summary:
         y3.metric("First Call Resolution Rate", fmt_pct(ytd_resolution))
         y4.metric("Call Failed Rate", fmt_pct(ytd_failed))
         st.caption(
-            "First Call Resolution Rate and Call Failed Rate cover April 1, 2026 forward only. "
+            "Year-to-date First Call Resolution Rate and Call Failed Rate cover April 1, 2026 forward only. "
             "Average Quality Score covers the full year, including Q1."
         )
 
@@ -672,7 +673,7 @@ with tab_summary:
             st.markdown('<div class="chart-cap">First Call Resolution Rate</div>', unsafe_allow_html=True)
             res_df = quarters[quarters["Resolution"].notna()].copy()
             if res_df.empty:
-                st.info("Begins at Q2. Q1 records are score-only.")
+                st.info("No First Call Resolution Rate available for this view.")
             else:
                 fig = go.Figure(go.Bar(
                     x=res_df["Quarter"], y=res_df["Resolution"],
@@ -769,7 +770,8 @@ with tab_detail:
 
     p_calls = len(q1_period) + len(call_period)
     p_quality = combined_quality(q1_period, call_period)
-    p_resolution = rate(call_period, "IssueResolvedFirstContact")
+    show_q1_fcr = kind == "q1_quarter" and view_by == "All Teams" and has_q1
+    p_resolution = Q1_FCR_RATE if show_q1_fcr else rate(call_period, "IssueResolvedFirstContact")
     p_failed = rate(call_period, "CallFailed")
 
     m1, m2, m3, m4 = st.columns(4)
@@ -778,7 +780,9 @@ with tab_detail:
     m3.metric("First Call Resolution Rate", fmt_pct(p_resolution))
     m4.metric("Call Failed Rate", fmt_pct(p_failed))
 
-    if has_q1 and not has_live:
+    if show_q1_fcr:
+        st.caption("First Call Resolution Rate is a fixed All Teams figure for Q1. Call Failed Rate is not available for Q1.")
+    elif has_q1 and not has_live:
         st.caption(
             "Q1 records are score-only, so First Call Resolution Rate and "
             "Call Failed Rate are not available for this period."
